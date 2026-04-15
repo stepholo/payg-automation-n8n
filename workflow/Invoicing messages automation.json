@@ -1,0 +1,1067 @@
+{
+  "name": "Invoicing messages automation",
+  "nodes": [
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "getAll",
+        "limit": 1,
+        "additionalFields": {
+          "format": "resolved",
+          "q": "from:support@hellotractor.com to:paygadmin@hellotractor.com subject:\"Tractor Activity Report\" has:attachment filename:csv is:unread"
+        }
+      },
+      "name": "Fetch Latest Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 1,
+      "position": [
+        -1168,
+        208
+      ],
+      "id": "f4baf0bc-7727-4b46-a045-e77afe00932a",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "25eVph98Hwp3yFKl",
+          "name": "Gmail account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "binaryPropertyName": "attachment_0",
+        "options": {
+          "headerRow": true,
+          "rawData": false
+        }
+      },
+      "name": "Parse CSV",
+      "type": "n8n-nodes-base.spreadsheetFile",
+      "typeVersion": 1,
+      "position": [
+        -688,
+        0
+      ],
+      "id": "cd2c1be4-81bd-4615-9539-d4743188db17"
+    },
+    {
+      "parameters": {
+        "functionCode": "const rows = items.map(i => i.json);\n\nif (!rows.length) {\n  throw new Error(\"No CSV rows received\");\n}\n\n// Detect headers dynamically\nconst originalHeaders = Object.keys(rows[0]);\n\nconst tractorKey = originalHeaders.find(h =>\n  h.toLowerCase().includes(\"tractor\") &&\n  h.toLowerCase().includes(\"id\")\n);\n\nconst acresKey = originalHeaders.find(h =>\n  h.toLowerCase().includes(\"acre\") ||\n  h.toLowerCase().includes(\"hectare\")\n);\n\nif (!tractorKey || !acresKey) {\n  throw new Error(\"Required columns not found (Tractor ID or Acres)\");\n}\n\n// Detect unit\nconst isHectares = acresKey.toLowerCase().includes(\"hectare\");\nconst conversionFactor = isHectares ? 2.47105 : 1;\n\nconst pivot = {};\n\nfor (const row of rows) {\n\n  const tractorId = row[tractorKey];\n  const acres = parseFloat(row[acresKey]) || 0;\n\n  if (!tractorId) continue;\n\n  pivot[tractorId] = (pivot[tractorId] || 0) + (acres * conversionFactor);\n}\n\nreturn Object.entries(pivot).map(([id, totalAcres]) => ({\n  json: {\n    tractorId: Number(id),\n    acres: Number(totalAcres.toFixed(2))\n  }\n}));\n"
+      },
+      "name": "Build Pivot",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        -448,
+        0
+      ],
+      "id": "085fcf82-893e-42d0-a188-f999bffda5f4",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "subject": "Invoicing Messages Update",
+        "includeHtml": true,
+        "htmlMessage": "=<p>Hello Team,</p>\n\n<p>The Invoicing acrage update ran successfully.</p>\n\n<ul>\n  <li><strong>Total number of tractors updated:</strong> {{$node[\"Update Log\"].json[\"Total Rows Updated\"]}}</li>\n  <li><strong>Total number of acres updated:</strong> {{$node[\"Update Log\"].json[\"Total Acres\"]}}</li>\n  <li><strong>Report processed:</strong> {{$node[\"Update Log\"].json[\"Report Name\"]}}</li>\n  <li><strong>Time:</strong> {{$node[\"Update Log\"].json[\"Timestamp\"]}}</li>\n</ul>\n\n<p>Regards,<br>Automation Bot</p>\n",
+        "message": "The Automation is done running.",
+        "toList": [
+          "stephen@hellotractor.com"
+        ],
+        "additionalFields": {
+          "ccList": [
+            "stellar@hellotractor.com",
+            "belinder@hellotractor.com",
+            "mary_o@hellotractor.com",
+            "fehintoluwa@hellotractor.com"
+          ]
+        }
+      },
+      "name": "Send Email Notification",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 1,
+      "position": [
+        1504,
+        208
+      ],
+      "id": "495ceea2-b11e-468d-9ec8-bf7d18e39a66",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "25eVph98Hwp3yFKl",
+          "name": "Gmail account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4c77c716-fdbd-4fdd-bff9-2a51067f726e",
+              "name": "Tractor ID",
+              "value": "={{$json[\"tractorId\"]}}",
+              "type": "string"
+            },
+            {
+              "id": "a3114656-31cd-4604-ae42-21cde96dd8da",
+              "name": "Acres serviced",
+              "value": "={{$json[\"acres\"]}}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        64,
+        208
+      ],
+      "id": "f9a9fc0a-d921-4554-91c9-6474f8c1d381",
+      "name": "Set Data"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "messageId": "={{ $json.id }}",
+        "simple": false,
+        "options": {
+          "dataPropertyAttachmentsPrefixName": "attachment_",
+          "downloadAttachments": true
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        -960,
+        208
+      ],
+      "id": "d6b813ce-2f7a-4d71-8a77-adb8dc115252",
+      "name": "Download CSV Attachment",
+      "webhookId": "da8bc062-f1b9-4701-82a2-fde0e48c1611",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "25eVph98Hwp3yFKl",
+          "name": "Gmail account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Step 1: Filter rows where acres > 0\nconst filteredItems = items.filter(item => {\n  const acres = parseFloat(item.json[\"acres\"]) || 0;\n  return acres > 0;\n});\n\nif (!filteredItems.length) {\n  return [{\n    json: {\n      Timestamp: new Date().toISOString(),\n      CSV_Report_Name: $node[\"Download CSV Attachment\"].binary.attachment_0.fileName,\n      Total_Rows_Updated: 0,\n      Total_Acres_Updated: 0\n    }\n  }];\n}\n\n// Step 2: Aggregate by unique Tractor ID\nconst tractorAggregation = {};\n\nfor (const item of filteredItems) {\n  const tractorId = item.json[\"tractorId\"] || item.json[\"Tractor ID\"];\n  const acres = parseFloat(item.json[\"acres\"]) || 0;\n\n  if (!tractorId) continue;\n\n  tractorAggregation[tractorId] =\n    (tractorAggregation[tractorId] || 0) + acres;\n}\n\n// Step 3: Calculate totals\nconst uniqueTractorIds = Object.keys(tractorAggregation);\nconst totalRowsUpdated = uniqueTractorIds.length;\n\nconst totalAcresUpdated = uniqueTractorIds.reduce((sum, id) => {\n  return sum + tractorAggregation[id];\n}, 0);\n\n// Step 4: Return log object\nreturn [{\n  json: {\n    Timestamp: new Date().toISOString(),\n    CSV_Report_Name: $node[\"Download CSV Attachment\"].binary.attachment_0.fileName,\n    Total_Rows_Updated: totalRowsUpdated,\n    Total_Acres_Updated: Number(totalAcresUpdated.toFixed(2))\n  }\n}];\n\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1104,
+        208
+      ],
+      "id": "18ae60de-1fc4-4d9d-b895-26b4c810107c",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "numberInputs": 3
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        896,
+        192
+      ],
+      "id": "01e8be06-11c6-4b6b-b8ef-e5b3c1eb43d8",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "0b0e8947-eaaf-4bcc-93c4-aa28dc460170",
+              "leftValue": "={{ $json['acres'] }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.3,
+      "position": [
+        -160,
+        208
+      ],
+      "id": "119e8cfe-0503-42ba-a028-037187d519c7",
+      "name": "Filter"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1xARIH_9bKQegwQ4n7Bik-DCjYUoh7wftNH0v8GsFJ0A",
+          "mode": "list",
+          "cachedResultName": "PAYG RENTERS B",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1xARIH_9bKQegwQ4n7Bik-DCjYUoh7wftNH0v8GsFJ0A/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1504461722,
+          "mode": "list",
+          "cachedResultName": "Update Log",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1xARIH_9bKQegwQ4n7Bik-DCjYUoh7wftNH0v8GsFJ0A/edit#gid=1504461722"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Timestamp": "={{$json[\"Timestamp\"]}}",
+            "Report Name": "={{$json[\"CSV_Report_Name\"]}}",
+            "Total Rows Updated": "={{$json[\"Total_Rows_Updated\"]}}",
+            "Total Acres": "={{$json[\"Total_Acres_Updated\"]}}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Report Name",
+              "displayName": "Report Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Total Rows Updated",
+              "displayName": "Total Rows Updated",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Total Acres",
+              "displayName": "Total Acres",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1296,
+        208
+      ],
+      "id": "c715ea43-d645-4a69-a11b-ba8bbfaa0f24",
+      "name": "Update Log",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "L9upIpg4JrvEZmC2",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1xARIH_9bKQegwQ4n7Bik-DCjYUoh7wftNH0v8GsFJ0A",
+          "mode": "list",
+          "cachedResultName": "PAYG RENTERS B",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1xARIH_9bKQegwQ4n7Bik-DCjYUoh7wftNH0v8GsFJ0A/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 612296064,
+          "mode": "list",
+          "cachedResultName": "Stephen's Invoices",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1xARIH_9bKQegwQ4n7Bik-DCjYUoh7wftNH0v8GsFJ0A/edit#gid=612296064"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "tractorId": "={{ $json['Tractor ID'] }}",
+            "acres": "={{ $json['Acres serviced'] }}"
+          },
+          "matchingColumns": [
+            "tractorId"
+          ],
+          "schema": [
+            {
+              "id": "No.",
+              "displayName": "No.",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Renter's Name",
+              "displayName": "Renter's Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "tractorId",
+              "displayName": "tractorId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Phone number",
+              "displayName": "Phone number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "acres",
+              "displayName": "acres",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Minus Surchage",
+              "displayName": "Minus Surchage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Amount Owed",
+              "displayName": "Amount Owed",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "WEEKLY MESSAGES FOR WORK DONE",
+              "displayName": "WEEKLY MESSAGES FOR WORK DONE",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "COMMENT",
+              "displayName": "COMMENT",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        496,
+        208
+      ],
+      "id": "d7378113-d7d4-447a-870a-73b9708cb621",
+      "name": "Stephen's Invoices",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "L9upIpg4JrvEZmC2",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1xARIH_9bKQegwQ4n7Bik-DCjYUoh7wftNH0v8GsFJ0A",
+          "mode": "list",
+          "cachedResultName": "PAYG RENTERS B",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1xARIH_9bKQegwQ4n7Bik-DCjYUoh7wftNH0v8GsFJ0A/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1655034215,
+          "mode": "list",
+          "cachedResultName": "Stellar's Invoices",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1xARIH_9bKQegwQ4n7Bik-DCjYUoh7wftNH0v8GsFJ0A/edit#gid=1655034215"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Tractor ID": "={{ $json['Tractor ID'] }}",
+            "Acres serviced": "={{ $json['Acres serviced'] }}"
+          },
+          "matchingColumns": [
+            "Tractor ID"
+          ],
+          "schema": [
+            {
+              "id": "No.",
+              "displayName": "No.",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Renter's Name",
+              "displayName": "Renter's Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Tractor ID",
+              "displayName": "Tractor ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Phone number",
+              "displayName": "Phone number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Acres serviced",
+              "displayName": "Acres serviced",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Invoice Amount",
+              "displayName": "Invoice Amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Amount Owed",
+              "displayName": "Amount Owed",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "WEEKLY MESSAGES FOR WORK DONE",
+              "displayName": "WEEKLY MESSAGES FOR WORK DONE",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Comments",
+              "displayName": "Comments",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        496,
+        448
+      ],
+      "id": "2e8f3e05-7458-4645-bd62-5d8cbb6d6fed",
+      "name": "Stellar's Invoices",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "L9upIpg4JrvEZmC2",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1jYIaRk1jr71EQnJo8CtRa7I8M3TzjsdyCTzzQ1fcCiE",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1495830372,
+          "mode": "list",
+          "cachedResultName": "mary's invoices",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1jYIaRk1jr71EQnJo8CtRa7I8M3TzjsdyCTzzQ1fcCiE/edit#gid=1495830372"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Tractor ID": "={{ $json['Tractor ID'] }}",
+            "Acres Serviced(acres)": "={{ $json['Acres serviced'] }}"
+          },
+          "matchingColumns": [
+            "Tractor ID"
+          ],
+          "schema": [
+            {
+              "id": "No",
+              "displayName": "No",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Renter's Name",
+              "displayName": "Renter's Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Tractor ID",
+              "displayName": "Tractor ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Phone number",
+              "displayName": "Phone number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Acres Serviced(acres)",
+              "displayName": "Acres Serviced(acres)",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Acres Serviced(Ha)",
+              "displayName": "Acres Serviced(Ha)",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Minus Surchage",
+              "displayName": "Minus Surchage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Amount Owed",
+              "displayName": "Amount Owed",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "WEEKLY MESSAGES FOR WORK DONE",
+              "displayName": "WEEKLY MESSAGES FOR WORK DONE",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        496,
+        -48
+      ],
+      "id": "fc2bcf0d-89e0-4bb5-b83d-44539a754a77",
+      "name": "Nigerian Invoices",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "L9upIpg4JrvEZmC2",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "clear",
+        "documentId": {
+          "__rl": true,
+          "value": "1xARIH_9bKQegwQ4n7Bik-DCjYUoh7wftNH0v8GsFJ0A",
+          "mode": "list",
+          "cachedResultName": "PAYG RENTERS B",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1xARIH_9bKQegwQ4n7Bik-DCjYUoh7wftNH0v8GsFJ0A/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 612296064,
+          "mode": "list",
+          "cachedResultName": "Stephen's Invoices",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1xARIH_9bKQegwQ4n7Bik-DCjYUoh7wftNH0v8GsFJ0A/edit#gid=612296064"
+        },
+        "clear": "specificRange",
+        "range": "E2:E"
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -1824,
+        32
+      ],
+      "id": "82687cdb-8a47-4a03-a7e6-2f8189a7c6b9",
+      "name": "Clear Stephen's Previous acres",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "L9upIpg4JrvEZmC2",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "clear",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1jYIaRk1jr71EQnJo8CtRa7I8M3TzjsdyCTzzQ1fcCiE"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1495830372,
+          "mode": "list",
+          "cachedResultName": "mary's invoices",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1jYIaRk1jr71EQnJo8CtRa7I8M3TzjsdyCTzzQ1fcCiE/edit#gid=1495830372"
+        },
+        "clear": "specificRange",
+        "range": "E2:E"
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -1616,
+        240
+      ],
+      "id": "b07dfaba-21d0-4f0c-a491-4f44e3b0b5e0",
+      "name": "Clear Mary's previous invoices",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "L9upIpg4JrvEZmC2",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "clear",
+        "documentId": {
+          "__rl": true,
+          "value": "1xARIH_9bKQegwQ4n7Bik-DCjYUoh7wftNH0v8GsFJ0A",
+          "mode": "list",
+          "cachedResultName": "PAYG RENTERS B",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1xARIH_9bKQegwQ4n7Bik-DCjYUoh7wftNH0v8GsFJ0A/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1655034215,
+          "mode": "list",
+          "cachedResultName": "Stellar's Invoices",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1xARIH_9bKQegwQ4n7Bik-DCjYUoh7wftNH0v8GsFJ0A/edit#gid=1655034215"
+        },
+        "clear": "specificRange",
+        "range": "E2:E"
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -1392,
+        496
+      ],
+      "id": "209e0ddb-9869-4553-a42a-0aefaac3ef9b",
+      "name": "Clear Stellar's Previous invoices",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "L9upIpg4JrvEZmC2",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                5
+              ],
+              "triggerAtHour": 7,
+              "triggerAtMinute": 25
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -2160,
+        240
+      ],
+      "id": "0d0f98a5-2b63-4e47-8daf-e8d542ca6833",
+      "name": "Schedule Trigger"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Fetch Latest Email": {
+      "main": [
+        [
+          {
+            "node": "Download CSV Attachment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse CSV": {
+      "main": [
+        [
+          {
+            "node": "Build Pivot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Pivot": {
+      "main": [
+        [
+          {
+            "node": "Filter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Data": {
+      "main": [
+        [
+          {
+            "node": "Stephen's Invoices",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Stellar's Invoices",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Nigerian Invoices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download CSV Attachment": {
+      "main": [
+        [
+          {
+            "node": "Parse CSV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Update Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter": {
+      "main": [
+        [
+          {
+            "node": "Set Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Log": {
+      "main": [
+        [
+          {
+            "node": "Send Email Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stephen's Invoices": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Stellar's Invoices": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Nigerian Invoices": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear Stephen's Previous acres": {
+      "main": [
+        [
+          {
+            "node": "Clear Mary's previous invoices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear Mary's previous invoices": {
+      "main": [
+        [
+          {
+            "node": "Clear Stellar's Previous invoices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear Stellar's Previous invoices": {
+      "main": [
+        [
+          {
+            "node": "Fetch Latest Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Clear Stephen's Previous acres",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "5da691f4-0175-41e3-9df1-566da66691db",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "8d0c65148ac8632c3f460b2ca59be73ed4b4d56fc3e778dd4df50cd2f59c82a7"
+  },
+  "id": "TXZDxc9cXjd8FH8g",
+  "tags": []
+}
